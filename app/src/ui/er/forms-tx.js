@@ -12,7 +12,7 @@ import { classifyCrisis, parseVbgText, vbgDerived, SEVERITY_AR } from '../../cor
 import { fluidRate, fromUh, ivRate, suggestDose, suggestIv } from '../../core/er/insulin.js';
 import { diffMin, durAr } from '../../core/er/time.js';
 import { plainNum } from '../../core/num.js';
-import { dtField, quickBtns, T } from './widgets.js';
+import { dtField, quickBtns, T, ux } from './widgets.js';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const fx = (x, dp = 1) => F.num(x, dp);
@@ -401,8 +401,8 @@ export function insulinForm(c, old = null, { route: r0 = null } = {}) {
           if (isNum(r.ukgh)) bits.push(`${fx(r.ukgh, 2)} U/kg/h`);
           eq.append(h('div', { class: 'eq-main', text: bits.length ? `= ${bits.join(' = ')}` : 'اكتب المعدل' }));
           if (isNum(r.hours) && mode !== 'bottle') eq.append(h('div', { class: 'small', text: `المحلول يخلص في ${F.digits(durAr(r.hours * 60))}` }));
-          if (isNum(r.conc)) eq.append(h('div', { class: 'small muted', text: `التركيز ${fx(r.conc, 2)} U/ml` }));
-          if (running && running.r.uh !== null) eq.append(h('div', { class: 'small muted', text: `الحالي: ${fx(running.r.uh)} U/h (${running.e.mode === 'drops' ? `${fx(running.e.drops)} نقطة/د` : running.e.mode === 'mlh' ? `${fx(running.e.mlh)} ml/h` : `في ${fx(running.e.hours)} س`}) من ${T(running.from)}` }));
+          if (isNum(r.conc)) eq.append(h('div', { class: 'small muted', text: ux(`التركيز ${fx(r.conc, 2)} U/ml`) }));
+          if (running && running.r.uh !== null) eq.append(h('div', { class: 'small muted', text: ux(`الحالي: ${fx(running.r.uh)} U/h (${running.e.mode === 'drops' ? `${fx(running.e.drops)} نقطة/د` : running.e.mode === 'mlh' ? `${fx(running.e.mlh)} ml/h` : `في ${fx(running.e.hours)} س`}) من ${T(running.from)}`) }));
           if (wOk) {
             const list = suggestIv({ weight: wOk, units: units.num(), vol: vol.num(), df, perKg: st.sugIv });
             if (list.length)
@@ -420,7 +420,7 @@ export function insulinForm(c, old = null, { route: r0 = null } = {}) {
           }
         } else if (route !== 'stop') {
           const d = dose.num();
-          if (wOk && isNum(d)) eq.append(h('div', { text: `= ${fx(d / wOk, 2)} U/kg` }));
+          if (wOk && isNum(d)) eq.append(h('div', { text: ux(`= ${fx(d / wOk, 2)} U/kg`) }));
           eq.style.display = eq.childNodes.length ? '' : 'none';
           const list = suggestDose(wOk, route === 'im' ? st.sugIm : route === 'ivb' ? st.sugIvb : []);
           if (list.length)
@@ -523,7 +523,7 @@ export function fluidForm(c, old = null) {
     const eq = h('div', { class: 'eq' });
     const upd = () => {
       const r = fluidRate({ vol: vol.num(), hours: hours.num() }, cd.df);
-      eq.textContent = isNum(r.mlh) ? `= ${fx(r.mlh)} ml/h ≈ ${F.int(r.dpm)} نقطة/د (جهاز ${F.int(cd.df)})` : 'اكتب الحجم وفي كام ساعة';
+      eq.textContent = isNum(r.mlh) ? ux(`= ${fx(r.mlh)} ml/h ≈ ${F.int(r.dpm)} نقطة/د (جهاز ${F.int(cd.df)})`) : 'اكتب الحجم وفي كام ساعة';
     };
     const fl = chips(
       [...list.map((f) => ({ value: f.id, label: f.name })), { value: '_other', label: 'أخرى' }],

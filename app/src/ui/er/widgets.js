@@ -15,6 +15,9 @@ export const T = (dt, ref = null) => {
   return F.digits(r.slice(0, 10) === dt.slice(0, 10) ? tt : `${dt.slice(8, 10)}/${dt.slice(5, 7)} ${tt}`);
 };
 export const D = (min) => F.digits(durAr(min));
+// «رقم + وحدة لاتيني» جوه سطر عربي بيتقلب (U/h 6). بنعزله LTR علشان يتقري 6 U/h (بالأرقام العربي كمان).
+const UNIT_RE = /([0-9\u0660-\u0669]+(?:[.,\u066B][0-9\u0660-\u0669]+)?) ?((?:U|ml|mg|mcg|mmol|mEq|mOsm|kg|g)(?:\/(?:kg|h|ml|dL|L|min|d))*)(?![A-Za-z])/g;
+export const ux = (s) => (typeof s === 'string' ? s.replace(UNIT_RE, '\u2066$1 $2\u2069') : s);
 export const dxAr = (id) => ER_DX.find((d) => d.id === id)?.ar || id;
 
 // أزرار سريعة (من غير حالة مختارة).
@@ -73,7 +76,7 @@ export function statusBits(cd, t = now()) {
   if (g) bits.push(`سكر ${g.hi ? 'HI' : g.lo ? 'LO' : F.int(g.v)} (${T(g.at, t)})`);
   if (cd.latest.ph) bits.push(`pH ${F.num(cd.latest.ph.v, 2)}`);
   if (cd.latest.k) bits.push(`K ${F.num(cd.latest.k.v)}`);
-  return bits;
+  return bits.map(ux);
 }
 
 export function dueText(cd, t = now()) {

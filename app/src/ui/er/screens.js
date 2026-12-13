@@ -16,7 +16,7 @@ import { diffMin } from '../../core/er/time.js';
 import { describeEntry } from '../../core/kinds.js';
 import { listEntities } from '../../core/state.js';
 import { normalizeDigits } from '../../core/num.js';
-import { D, dueText, dxAr, dxBadges, now, statusBits, T, textActions, textBox } from './widgets.js';
+import { D, dueText, dxAr, dxBadges, now, statusBits, T, textActions, textBox, ux } from './widgets.js';
 import { erNoteForm, fluidForm, glucoseForm, insulinForm, ketonesForm, medForm, openEntry, vbgForm, vitalsForm } from './forms-tx.js';
 import { caseBasicsForm, causeForm, confirmMilestone, consultForm, dispositionForm, endShiftFlow, erPatientForm, flagForm, handoverSheet, milestoneForm, newCaseForm, shiftEditForm, startShiftForm, ticketForm } from './forms-case.js';
 
@@ -116,12 +116,12 @@ function caseHead(c, cd, alerts, t, { full = true } = {}) {
   const tags = [...dxBadges(c, cd)];
   if (cd.readmit) tags.push(badge(`دخل من ${F.int(Math.round(diffMin(cd.readmit.arrival, c.arrival) / 1440))} يوم`, 'warn'));
   else if (cd.before.length) tags.push(badge(`دخل قبل كده ×${F.int(cd.before.length)}`, 'info'));
-  if (c.weight) tags.push(badge(`${F.num(c.weight)} kg`, ''));
-  const ins = cd.ivRunning
+  if (c.weight) tags.push(badge(ux(`${F.num(c.weight)} kg`), ''));
+  const ins = ux(cd.ivRunning
     ? `إنسولين IV: ${cd.ivRunning.e.mode === 'drops' ? `${F.num(cd.ivRunning.e.drops)} نقطة/د` : cd.ivRunning.e.mode === 'mlh' ? `${F.num(cd.ivRunning.e.mlh)} ml/h` : `القزازة في ${F.num(cd.ivRunning.e.hours)} س`}${isNum(cd.ivRunning.r.uh) ? ` = ${F.num(cd.ivRunning.r.uh)} U/h` : ''} من ${T(cd.ivRunning.from, t)}`
     : cd.doses.length
       ? `آخر إنسولين: ${cd.doses[cd.doses.length - 1].route.toUpperCase()} ${F.num(cd.doses[cd.doses.length - 1].dose)} U ${T(cd.doses[cd.doses.length - 1].at, t)}`
-      : 'لسه مفيش إنسولين';
+      : 'لسه مفيش إنسولين');
   const due = cd.open ? dueText(cd, t) : null;
   const actions = cd.open && full
     ? h(
@@ -217,7 +217,7 @@ function timeline(c, cd, t) {
   return list(
     items.map((e) => {
       const d = describeEntry(ctx.state, e);
-      return row({ title: d.title, subtitle: d.sub, value: T(`${e.date}T${e.time}`, t), onclick: () => openEntry(c, e) });
+      return row({ title: ux(d.title), subtitle: ux(d.sub), value: T(`${e.date}T${e.time}`, t), onclick: () => openEntry(c, e) });
     }),
   );
 }
@@ -272,7 +272,7 @@ function labsTab(c, cd, alerts, t) {
       list(
         rows.reverse().map(({ g, d }) =>
           row({
-            title: g.hi ? 'HI' : g.lo ? 'LO' : `${F.int(g.v)} mg/dL`,
+            title: g.hi ? 'HI' : g.lo ? 'LO' : ux(`${F.int(g.v)} mg/dL`),
             subtitle: [g.src === 'vbg' ? 'من الـ VBG' : g.src === 'lab' ? 'معمل' : g.src === 'triage' ? 'RBS (Triage)' : 'جهاز', d !== null ? `${d <= 0 ? 'نازل' : 'طالع'} ${F.int(Math.abs(d))}/س` : ''].filter(Boolean).join(' · '),
             value: T(g.at, t),
             valueClass: g.lo || (isNum(g.v) && g.v < 70) ? 'neg' : '',
@@ -298,7 +298,7 @@ function labsTab(c, cd, alerts, t) {
   box.append(sectionTitle('الكيتونات', btn('+ كيتونات', () => ketonesForm(c))));
   box.append(cd.ketones.length ? list([...cd.ketones].reverse().map((k) => row({ title: [isNum(k.bhb) ? `BHB ${F.num(k.bhb)}` : '', k.urine ? `Urine ${URINE_KETONES.find((u) => u.v === k.urine)?.l}` : ''].filter(Boolean).join(' · '), value: T(k.at, t), onclick: () => openEntry(c, k.e) }))) : empty('مفيش قراءات'));
   const vit = cd.vitals.filter((v) => !v.arrival);
-  if (vit.length) box.append(sectionTitle('العلامات الحيوية'), list([...vit].reverse().map((v) => row({ title: describeEntry(ctx.state, v.e).sub, value: T(v.at, t), onclick: () => openEntry(c, v.e) }))));
+  if (vit.length) box.append(sectionTitle('العلامات الحيوية'), list([...vit].reverse().map((v) => row({ title: ux(describeEntry(ctx.state, v.e).sub), value: T(v.at, t), onclick: () => openEntry(c, v.e) }))));
   return box;
 }
 
@@ -306,7 +306,7 @@ function labsTab(c, cd, alerts, t) {
 function txTab(c, cd, alerts, t) {
   const box = h('div', {});
   const tot = totalsUntil(cd, t);
-  box.append(h('div', { class: 'stats' }, stat('إنسولين لحد دلوقتي', `≈ ${F.int(tot.insulin)} U`), stat('محاليل لحد دلوقتي', `≈ ${F.int(tot.fluids)} ml`)));
+  box.append(h('div', { class: 'stats' }, stat('إنسولين لحد دلوقتي', ux(`≈ ${F.int(tot.insulin)} U`)), stat('محاليل لحد دلوقتي', ux(`≈ ${F.int(tot.fluids)} ml`))));
   box.append(sectionTitle('الإنسولين', btn('+ إنسولين', () => insulinForm(c))));
   if (cd.ivRunning && cd.open) box.append(h('div', { class: 'btn-row compact' }, btn('تغيير المعدل', () => insulinForm(c, null, { route: 'iv' })), btn('وقف الـ IV', () => insulinForm(c, null, { route: 'stop' }), 'danger')));
   const ins = [
@@ -314,7 +314,7 @@ function txTab(c, cd, alerts, t) {
     ...cd.doses.map((d) => ({ at: d.at, e: d.e, title: `${INSULIN_ROUTES.find((r) => r.v === d.route)?.ar} ${F.num(d.dose)} U`, sub: [d.type || '', isNum(cd.weight) ? `${F.num(d.dose / cd.weight, 2)} U/kg` : ''].filter(Boolean).join(' · ') })),
     ...cd.entries.filter((e) => e.kind === 'er.insulin' && e.route === 'stop').map((e) => ({ at: `${e.date}T${e.time}`, e, title: 'وقف الـ IV', sub: e.reason || '' })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
-  box.append(ins.length ? list(ins.map((x) => row({ title: x.title, subtitle: x.sub, value: T(x.at, t), onclick: () => openEntry(c, x.e) }))) : empty('مفيش إنسولين'));
+  box.append(ins.length ? list(ins.map((x) => row({ title: ux(x.title), subtitle: ux(x.sub), value: T(x.at, t), onclick: () => openEntry(c, x.e) }))) : empty('مفيش إنسولين'));
   box.append(sectionTitle('المحاليل', btn('+ محلول', () => fluidForm(c))));
   const act = new Set(activeFluids(cd, t).map((f) => f.e.id));
   box.append(
@@ -322,8 +322,8 @@ function txTab(c, cd, alerts, t) {
       ? list(
           [...cd.fluids].reverse().map((f) =>
             row({
-              title: `${f.name} ${F.int(f.e.vol)} ml`,
-              subtitle: `في ${F.num(f.e.hours, 2)} س${isNum(f.mlh) ? ` = ${F.int(f.mlh)} ml/h ≈ ${F.int(f.dpm)} نقطة/د` : ''}${f.e.add ? ` + ${f.e.add}` : ''}`,
+              title: ux(`${f.name} ${F.int(f.e.vol)} ml`),
+              subtitle: ux(`في ${F.num(f.e.hours, 2)} س${isNum(f.mlh) ? ` = ${F.int(f.mlh)} ml/h ≈ ${F.int(f.dpm)} نقطة/د` : ''}${f.e.add ? ` + ${f.e.add}` : ''}`),
               value: T(f.at, t),
               badge: act.has(f.e.id) ? badge('شغال', 'ok') : null,
               onclick: () => openEntry(c, f.e),
@@ -333,7 +333,7 @@ function txTab(c, cd, alerts, t) {
       : empty('مفيش محاليل'),
   );
   box.append(sectionTitle('أدوية مرة واحدة', btn('+ دوا', () => medForm(c))));
-  box.append(cd.meds.length ? list([...cd.meds].reverse().map((m) => row({ title: m.e.name, subtitle: describeEntry(ctx.state, m.e).sub, value: T(m.at, t), onclick: () => openEntry(c, m.e) }))) : empty('مفيش أدوية'));
+  box.append(cd.meds.length ? list([...cd.meds].reverse().map((m) => row({ title: m.e.name, subtitle: ux(describeEntry(ctx.state, m.e).sub), value: T(m.at, t), onclick: () => openEntry(c, m.e) }))) : empty('مفيش أدوية'));
   return box;
 }
 
@@ -697,7 +697,7 @@ function rulesCards() {
 const LISTS = {
   factor: { title: 'الأسباب المؤدية', kind: 'er.factor', map: erFactorsMap, label: (x) => x.ar, sub: (x) => [ER_FACTOR_GROUPS.find((g) => g.id === x.g)?.ar, x.en].filter(Boolean).join(' · ') },
   drug: { title: 'الأدوية (مرة واحدة)', kind: 'er.drug', map: erDrugsMap, label: (x) => x.name, sub: (x) => [x.dose !== undefined && x.dose !== null ? `${x.dose} ${x.unit || ''}` : '', x.route || ''].filter(Boolean).join(' · ') },
-  fluid: { title: 'المحاليل', kind: 'er.fluid', map: erFluidsMap, label: (x) => x.name, sub: (x) => [x.vol ? `${x.vol} ml` : '', x.dex ? 'فيه جلوكوز' : ''].filter(Boolean).join(' · ') },
+  fluid: { title: 'المحاليل', kind: 'er.fluid', map: erFluidsMap, label: (x) => x.name, sub: (x) => ux([x.vol ? `${x.vol} ml` : '', x.dex ? 'فيه جلوكوز' : ''].filter(Boolean).join(' · ')) },
   specialty: { title: 'تخصصات العروض', kind: 'er.specialty', map: erSpecialtiesMap, label: (x) => x.ar, sub: (x) => x.en || '' },
 };
 
