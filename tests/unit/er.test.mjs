@@ -11,9 +11,10 @@ import { anionGap, classifyCrisis, correctedNa, dkaResolution, effOsm, hco3FromH
 import { fluidRate, fromUh, ivRate, suggestDose, suggestIv } from '../../app/src/core/er/insulin.js';
 import { activeFluids, caseData, monitorMode, nextGlucose, totalsUntil } from '../../app/src/core/er/case.js';
 import { caseAlerts } from '../../app/src/core/er/alerts.js';
-import { caseTextEn, factorText, handoverText, iso, ticketView } from '../../app/src/core/er/text.js';
+import { caseTextEn, dispEn, factorText, handoverText, iso, ticketView } from '../../app/src/core/er/text.js';
 import { monthStats } from '../../app/src/core/er/stats.js';
-import { findErPatients, openCases, openShift } from '../../app/src/core/er/data.js';
+import { dispSuggestions, findErPatients, lastPlace, openCases, openShift } from '../../app/src/core/er/data.js';
+import { deleteShift, deletedShifts, restoreShift, shiftDeletePlan } from '../../app/src/core/er/ops.js';
 import { erFactorGroups, erSettings } from '../../app/src/core/er/catalog.js';
 import { addMin, diffMin, durAr, durEn } from '../../app/src/core/er/time.js';
 
@@ -408,3 +409,60 @@ for (const seed of [3, 11, 2026]) {
   });
 }
 
+// ================= المصير بالتفاصيل + مسح الشيفت =================
+test('المصير: الجهة والمكان والتنسيق والكود (تحقق + نص + اقتراحات من اللي فات)', () => {
+  const b = erBook();
+  assert.throws(() => b.upsert('er.case', { id: 'c1', disp: { type: 'transfer', at: `${D}T12:00`, coord: 'yes' } }), /التنسيق/);
+  assert.throws(() => b.upsert('er.case', { id: 'c1', disp: { type: 'transfer', at: `${D}T12:00`, code: 'x'.repeat(61) } }), /كود التنسيق/);
+  b.upsert('er.case', { id: 'c1', disp: { type: 'ward', at: `${D}T12:00`, to: 'باطنة 3', place: 'الدور الرابع' } });
+  b.upsert('er.patient', { id: 'ep2', name: 'مريض وهمي تاني', sex: 'F', age: 40, ageAt: D });
+  b.upsert('er.case', { id: 'c2', patientId: 'ep2', shiftId: 'sh1', arrival: `${D}T10:00`, dx: ['dka'], disp: { type: 'transfer', at: `${D}T13:00`, to: 'Hospital X', coord: true, code: 'A-12' } });
+  const c1 = b.state.entities.get('er.case').get('c1');
+  const c2 = b.state.entities.get('er.case').get('c2');
+  assert.equal(strip(dispEn(c1.disp)), 'Admitted (ward) — باطنة 3, الدور الرابع');
+  assert.equal(dispEn(c2.disp), 'Transferred via coordination — Hospital X (coordination code A-12)');
+  assert.match(strip(caseTextEn(b.state, 'c1', { now: `${D}T12:30` })), /Disposition: Admitted \(ward\) — باطنة 3, الدور الرابع at 12:00/);
+  assert.deepEqual(dispSuggestions(b.state, 'ward', 'to'), ['باطنة 3']);
+  assert.equal(lastPlace(b.state, 'ward', 'باطنة 3'), 'الدور الرابع');
+  assert.deepEqual(dispSuggestions(b.state, 'icu', 'to'), []);
+});
+
+test('مسح الشيفت: حالاته ومرضاه (اللي ملهمش غيره) يختفوا من القوايم والإحصائيات، والاسترجاع يرجّع كل حاجة', () => {
+  const b = erBook();
+  b.upsert('er.case', { id: 'c1', disp: { type: 'discharge', at: `${D}T12:00` } });
+  b.upsert('er.shift', { id: 'sh1', end: `${D}T20:00` });
+  // شيفت تجربة: حالة لنفس المريض الحقيقي + مريض وهمي
+  b.upsert('er.shift', { id: 'sh2', start: `${D}T20:00` });
+  b.upsert('er.patient', { id: 'ep9', name: 'تجربة وهمية', sex: 'F', age: 30, ageAt: D });
+  b.upsert('er.case', { id: 'c8', patientId: 'ep1', shiftId: 'sh2', arrival: `${D}T21:00`, dx: ['hypo'] });
+  b.upsert('er.case', { id: 'c9', patientId: 'ep9', shiftId: 'sh2', arrival: `${D}T21:30`, dx: ['dka'] });
+  const ym = D.slice(0, 7);
+  assert.equal(monthStats(b.state, ym).total, 3);
+  assert.deepEqual(shiftDeletePlan(b.state, 'sh2'), { cases: ['c8', 'c9'], patients: ['ep9'], open: 2 });
+
+  deleteShift(b, 'sh2');
+  const st = monthStats(b.state, ym);
+  assert.equal(st.total, 1);
+  assert.equal(st.shifts, 1);
+  assert.equal(openShift(b.state), null, 'الشيفت الشغال اتمسح');
+  assert.deepEqual(openCases(b.state), []);
+  assert.equal(findErPatients(b.state, 'تجربة').length, 0, 'المريض الوهمي اختفى');
+  assert.equal(findErPatients(b.state, 'مريض وهمي').length, 1, 'المريض اللي ليه دخلة تانية فاضل');
+  assert.equal(caseData(b.state, 'c1').before.length, 0);
+  assert.deepEqual(deletedShifts(b.state).map((x) => [x.sh.id, x.cases]), [['sh2', 2]]);
+  assert.throws(() => deleteShift(b, 'sh2'), /غير موجود/);
+
+  // استرجاع شيفت كان شغال وفيه شيفت تاني شغال ← مرفوض
+  b.upsert('er.shift', { id: 'sh3', start: `${D}T23:00` });
+  assert.throws(() => restoreShift(b, 'sh2'), /شيفت شغال/);
+  b.upsert('er.shift', { id: 'sh3', end: `${D}T23:30` });
+  restoreShift(b, 'sh2');
+  assert.equal(monthStats(b.state, ym).total, 3);
+  assert.equal(openShift(b.state)?.id, 'sh2');
+  assert.equal(openCases(b.state).length, 2);
+  assert.equal(findErPatients(b.state, 'تجربة').length, 1);
+  assert.deepEqual(deletedShifts(b.state), []);
+  // إعادة البناء من السجل = نفس النتيجة
+  const again = buildState(JSON.parse(JSON.stringify(b.events)));
+  assert.equal(stableStringify(monthStats(again, ym)), stableStringify(monthStats(b.state, ym)));
+});

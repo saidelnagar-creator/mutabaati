@@ -261,3 +261,117 @@ test('مريض راجع بهبوط: «دخل قبل كده»، أسباب اله
     await app.close();
   }
 });
+
+// ضغط مطوّل حقيقي باللمس (CDP): لمسة ثابتة ~0.7 ثانية على نص العنصر.
+async function longPress(page, loc) {
+  await loc.scrollIntoViewIfNeeded();
+  const box = await loc.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await page.waitForTimeout(700);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+test('الضغط المطوّل: إنهاء الحالة بسرعة (حجز دور باسمه ومكانه، خروج بالتحسن، تحويل بالتنسيق)، ومسح شيفت التجربة واسترجاعه', async () => {
+  const app = await launch();
+  const { page, errors } = app;
+  try {
+    await openApp(page, app.url);
+    await newCase(page, { name: 'تجربة أولى', dx: 'DKA' });
+    await newCase(page, { name: 'تجربة تانية', dx: 'Hypoglycemia', ago: 'دلوقتي' });
+    await newCase(page, { name: 'تجربة تالتة', dx: 'DKA', ago: 'دلوقتي' });
+    await go(page, '#/er');
+    let main = await page.locator('main').innerText();
+    assert.match(main, /الحالات المفتوحة \(3\)/);
+    assert.match(main, /اضغط مطوّل على الحالة/);
+
+    // ضغط مطوّل ← نافذة الإنهاء السريع، والحالة ما تتفتحش
+    await longPress(page, page.locator('.case-row', { hasText: 'تجربة أولى' }));
+    let s = sheet(page);
+    await s.locator('.sheet-head', { hasText: 'إنهاء الحالة — تجربة أولى' }).waitFor();
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(() => location.hash), '#/er');
+    assert.equal(await page.locator('.sheet').count(), 1, 'اللمسة ما قفلتش النافذة ولا فتحت غيرها');
+    // حجز دور: اسم الدور ومكانه
+    await s.getByRole('button', { name: 'حجز دور' }).click();
+    await s.locator('.field', { hasText: 'اسم الدور' }).locator('input').fill('باطنة 3');
+    await s.locator('.field', { hasText: 'المكان' }).locator('input').fill('الدور الرابع');
+    await s.getByRole('button', { name: 'حفظ', exact: true }).click();
+    await noSheet(page);
+    assert.equal(await page.evaluate(() => location.hash), '#/er');
+    assert.match(await page.locator('main').innerText(), /الحالات المفتوحة \(2\)/);
+    await page.locator('details.more summary', { hasText: 'اتقفلت في الشيفت ده' }).click();
+    assert.match(strip(await page.locator('main').innerText()), /حجز دور — باطنة 3، الدور الرابع/);
+
+    // خروج بالتحسن بلمسة واحدة
+    await longPress(page, page.locator('.case-row', { hasText: 'تجربة تانية' }));
+    s = sheet(page);
+    await s.getByRole('button', { name: 'خروج بالتحسن' }).click();
+    await noSheet(page);
+    assert.match(await page.locator('main').innerText(), /الحالات المفتوحة \(1\)/);
+
+    // لو قفلت النافذة من غير حفظ، اللمسة العادية بعدها على نفس الحالة تفتحها عادي
+    await longPress(page, page.locator('.case-row', { hasText: 'تجربة تالتة' }));
+    await sheet(page).locator('.sheet-head button').click();
+    await noSheet(page);
+    await page.locator('.case-row', { hasText: 'تجربة تالتة' }).tap();
+    await page.waitForFunction(() => /#\/er\/case\//.test(location.hash));
+    await go(page, '#/er');
+
+    // التحويل متعلّم «بالتنسيق» لوحده، والحجز التاني بيقترح الدور اللي فات ويكمّل مكانه
+    await longPress(page, page.locator('.case-row', { hasText: 'تجربة تالتة' }));
+    s = sheet(page);
+    await s.getByRole('button', { name: 'تحويل بالتنسيق' }).click();
+    assert.equal(await s.getByRole('checkbox', { name: 'بالتنسيق' }).isChecked(), true);
+    await s.getByRole('button', { name: 'حجز دور' }).click();
+    await s.locator('.disp-details').getByRole('button', { name: 'باطنة 3' }).click();
+    assert.equal(await s.locator('.field', { hasText: 'المكان' }).locator('input').inputValue(), 'الدور الرابع');
+    await s.getByRole('button', { name: 'حفظ', exact: true }).click();
+    await noSheet(page);
+    assert.match(await page.locator('main').innerText(), /الحالات المفتوحة \(0\)/);
+    await go(page, '#/er/stats');
+    assert.match(await page.locator('main').innerText(), /حجز دور/);
+
+    // مسح شيفت التجربة ← يختفي من اللوحة والإحصائيات وقايمة المرضى
+    await go(page, '#/er');
+    await page.locator('.shift-card').getByRole('button', { name: 'تعديل' }).click();
+    s = sheet(page);
+    await s.getByRole('button', { name: 'مسح الشيفت' }).click();
+    await noSheet(page);
+    const dlg = page.locator('.dialog');
+    const msg = await dlg.innerText();
+    assert.match(msg, /3 حالة/);
+    assert.match(msg, /3 مريض/);
+    await dlg.getByRole('button', { name: 'امسح' }).click();
+    await page.locator('.toast', { hasText: 'الشيفت اتمسح' }).waitFor();
+    main = await page.locator('main').innerText();
+    assert.match(main, /مفيش شيفت مفتوح/);
+    assert.match(main, /الحالات المفتوحة \(0\)/);
+    await go(page, '#/er/stats');
+    assert.match(await page.locator('main').innerText(), /لسه مفيش حالات/);
+    await go(page, '#/er/patients');
+    assert.match(await page.locator('main').innerText(), /لسه مفيش مرضى استقبال/);
+    await go(page, '#/');
+    assert.doesNotMatch(await page.locator('main').innerText(), /الاستقبال:/);
+
+    // الاسترجاع من «الشيفتات الممسوحة»
+    await go(page, '#/er/shifts');
+    assert.match(await page.locator('main').innerText(), /لسه مفيش شيفتات/);
+    await page.locator('details.more summary', { hasText: 'الشيفتات الممسوحة (1)' }).click();
+    await page.getByRole('button', { name: 'رجّعه' }).click();
+    await page.locator('.toast', { hasText: 'الشيفت رجع' }).waitFor();
+    assert.match(await page.locator('main').innerText(), /3 حالة/);
+    await go(page, '#/er/stats');
+    main = await page.locator('main').innerText();
+    assert.match(main, /حجز دور/);
+    assert.match(main, /خروج بالتحسن/);
+    await go(page, '#/er/patients');
+    assert.match(await page.locator('main').innerText(), /تجربة تالتة/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await app.close();
+  }
+});

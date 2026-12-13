@@ -53,6 +53,33 @@ export const shifts = (s) => listEntities(s, 'er.shift').sort((a, b) => cmp(b.st
 export const isOpenCase = (c) => !c.disp;
 export const openCases = (s) => erCases(s).filter(isOpenCase);
 
+// اقتراحات خانات المصير (to/place) من اللي اتكتب قبل كده لنفس النوع: الأكتر استخداماً، ثم الأحدث.
+export function dispSuggestions(s, type, field, { limit = 8 } = {}) {
+  const m = new Map();
+  for (const c of erCases(s)) {
+    const d = c.disp;
+    const v = d && d.type === type && typeof d[field] === 'string' ? d[field].trim() : '';
+    if (!v) continue;
+    const x = m.get(v) || { v, n: 0, last: '' };
+    x.n++;
+    if (d.at > x.last) x.last = d.at;
+    m.set(v, x);
+  }
+  return [...m.values()]
+    .sort((a, b) => b.n - a.n || cmp(b.last, a.last))
+    .slice(0, limit)
+    .map((x) => x.v);
+}
+// آخر مكان اتكتب مع نفس الاسم (اسم الدور ← مكانه).
+export function lastPlace(s, type, to) {
+  let best = null;
+  for (const c of erCases(s)) {
+    const d = c.disp;
+    if (d && d.type === type && d.to === to && d.place && (!best || d.at > best.at)) best = d;
+  }
+  return best?.place || null;
+}
+
 // ---------- البحث بالاسم (عربي متسامح) ----------
 export function normName(s) {
   return String(s || '')

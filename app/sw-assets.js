@@ -1,5 +1,5 @@
 // ملف مولَّد — لا تعدّله يدوياً. التوليد: npm run sw:assets
-self.__ASSETS_VERSION = '73e7cedc8029';
+self.__ASSETS_VERSION = '8d5f272415ba';
 self.__ASSETS = [
  "./",
  "./css/app.css",
@@ -33,6 +33,7 @@ self.__ASSETS = [
  "./src/core/er/data.js",
  "./src/core/er/insulin.js",
  "./src/core/er/kinds.js",
+ "./src/core/er/ops.js",
  "./src/core/er/stats.js",
  "./src/core/er/text.js",
  "./src/core/er/time.js",

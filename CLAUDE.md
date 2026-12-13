@@ -46,7 +46,7 @@ app/
     backup.js crypto-backup.js drive.js sha256.js xlsx.js num.js util.js age.js migrations/
     er/                     الاستقبال (منطق خالص): time (وقت محلي بالدقيقة)، data (الفهارس، الشيفت، البحث بالاسم)، catalog (القوايم + تعديلات الطبيب)،
                             kinds (er.patient/shift/case/consult + قيود er.vbg/glucose/ketones/insulin/fluid/med/vitals/note)، vbg (قراية الورقة، المشتقات، الشدة، التحسن)،
-                            insulin (النقط ← ml/h ← U/h، الاقتراحات بالوزن)، case (ملخص الحالة، الخط الزمني، المحطات، ميعاد القياس)، alerts، text (التذكرة، النص، التسليم)، stats
+                            insulin (النقط ← ml/h ← U/h، الاقتراحات بالوزن)، case (ملخص الحالة، الخط الزمني، المحطات، ميعاد القياس)، alerts، text (التذكرة، النص، التسليم)، stats، ops (مسح الشيفت واسترجاعه = أرشفة)
   src/storage/              store.js (فتح، ترحيل آمن، snapshots، استيراد، مخزن الصور files)، idb.js، mirror.js، drive-sync.js
   src/ui/                   app.js (المسارات، القفل)، components.js، widgets.js (تاريخ متغير الدقة، اختيار دواء، بناء الجرعة)،
                             chart.js (SVG)، forms-*.js، screens/ (patients, patient, library, calc, rules, reports, backup, more)

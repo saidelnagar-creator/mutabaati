@@ -5,7 +5,7 @@ import { ctx, F } from '../ctx.js';
 import { badge, card, checkbox, chips, empty, errorBox, field, list, numInput, openSheet, row, sectionTitle, segmented, stat, textArea, textInput, toast } from '../components.js';
 import { saveButton } from '../forms-common.js';
 import { lineChart } from '../chart.js';
-import { DROP_FACTORS, ER_DEFAULTS, ER_DISPOSITIONS, ER_FACTOR_GROUPS, ER_FLAGS, ER_RULE_PARAMS_AR, INSULIN_ROUTES, URINE_KETONES, VBG_FIELDS, CONSULT_KINDS, CONSULT_PRIO } from '../../config/catalog/er.js';
+import { DROP_FACTORS, ER_DEFAULTS, ER_FACTOR_GROUPS, ER_FLAGS, ER_RULE_PARAMS_AR, INSULIN_ROUTES, URINE_KETONES, VBG_FIELDS, CONSULT_KINDS, CONSULT_PRIO } from '../../config/catalog/er.js';
 import { erDrugsMap, erFactorsMap, erFluidsMap, erRulesMap, erSettings, erSpecialtiesMap } from '../../core/er/catalog.js';
 import { ageNow, erCase, erPatient, findErPatients, openCases, openShift, patientCases, shiftCases, shifts } from '../../core/er/data.js';
 import { activeFluids, caseData, totalsUntil } from '../../core/er/case.js';
@@ -16,9 +16,10 @@ import { diffMin } from '../../core/er/time.js';
 import { describeEntry } from '../../core/kinds.js';
 import { listEntities } from '../../core/state.js';
 import { normalizeDigits } from '../../core/num.js';
-import { D, dueText, dxAr, dxBadges, now, statusBits, T, textActions, textBox, ux } from './widgets.js';
+import { D, dispAr, dueText, dxAr, dxBadges, now, onLongPress, statusBits, T, textActions, textBox, ux } from './widgets.js';
 import { erNoteForm, fluidForm, glucoseForm, insulinForm, ketonesForm, medForm, openEntry, vbgForm, vitalsForm } from './forms-tx.js';
-import { caseBasicsForm, causeForm, confirmMilestone, consultForm, dispositionForm, endShiftFlow, erPatientForm, flagForm, handoverSheet, milestoneForm, newCaseForm, shiftEditForm, startShiftForm, ticketForm } from './forms-case.js';
+import { caseBasicsForm, causeForm, confirmMilestone, consultForm, deleteShiftFlow, dispositionForm, endShiftFlow, erPatientForm, flagForm, handoverSheet, milestoneForm, newCaseForm, quickDispSheet, shiftEditForm, startShiftForm, ticketForm } from './forms-case.js';
+import { deletedShifts, restoreShift } from '../../core/er/ops.js';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const btn = (text, onclick, cls = '') => h('button', { type: 'button', class: `btn small ${cls}`, text, onclick });
@@ -41,8 +42,8 @@ function caseRow(c, t) {
   const warn = alerts.filter((a) => a.level === 'warn').length;
   const due = c.disp ? null : dueText(cd, t);
   const bits = c.disp ? [] : statusBits(cd, t);
-  const sub = h('div', { class: 'case-sub' }, h('div', { class: 'tags' }, dxBadges(c, cd)), bits.length ? h('div', { class: 'num-line', text: bits.join(' · ') }) : null, due ? h('div', { class: due.cls === 'bad' ? 'neg' : 'muted', text: due.text }) : null, c.disp ? h('div', { class: 'muted', text: `${ER_DISPOSITIONS.find((x) => x.id === c.disp.type)?.ar || ''} ${T(c.disp.at, t)}` }) : null);
-  return row({
+  const sub = h('div', { class: 'case-sub' }, h('div', { class: 'tags' }, dxBadges(c, cd)), bits.length ? h('div', { class: 'num-line', text: bits.join(' · ') }) : null, due ? h('div', { class: due.cls === 'bad' ? 'neg' : 'muted', text: due.text }) : null, c.disp ? h('div', { class: 'muted', text: `${dispAr(c.disp)} · ${T(c.disp.at, t)}` }) : null);
+  const el = row({
     title: `${c.star ? '★ ' : ''}${cd.p?.name || '—'}`,
     subtitle: sub,
     value: c.disp ? '' : D(diffMin(c.arrival, t)),
@@ -50,6 +51,9 @@ function caseRow(c, t) {
     onclick: () => ctx.nav(`#/er/case/${c.id}`),
     cls: 'case-row',
   });
+  // ضغط مطوّل على حالة مفتوحة ← إنهاء سريع (خروج، حجز، تحويل)
+  if (!c.disp) onLongPress(el, () => quickDispSheet(c));
+  return el;
 }
 
 export function erBoardScreen() {
@@ -71,6 +75,7 @@ export function erBoardScreen() {
   }
   const open = openCases(s);
   body.append(sectionTitle(`الحالات المفتوحة (${F.int(open.length)})`));
+  if (open.length) body.append(h('div', { class: 'small muted hint-line', text: 'اضغط مطوّل على الحالة لإنهائها بسرعة: خروج، حجز دور أو رعاية، تحويل.' }));
   body.append(open.length ? list(open.map((c) => caseRow(c, t))) : empty('مفيش حالات مفتوحة — دوس «حالة جديدة»'));
   if (sh) {
     const closed = shiftCases(s, sh.id).filter((c) => c.disp);
@@ -155,8 +160,8 @@ function caseHead(c, cd, alerts, t, { full = true } = {}) {
     due ? h('div', { class: `small ${due.cls === 'bad' ? 'neg' : 'muted'}`, text: due.text }) : null,
     actions,
     c.disp
-      ? h('div', { class: 'banner ok small' }, h('span', { class: 'grow', text: `${ER_DISPOSITIONS.find((x) => x.id === c.disp.type)?.ar || ''} ${T(c.disp.at, t)} — بعد ${D(diffMin(c.arrival, c.disp.at))}${c.disp.to ? ` (${c.disp.to})` : ''}` }), btn('تعديل', () => dispositionForm(c)))
-      : h('div', { class: 'btn-row compact' }, urgent && !full ? h('button', { type: 'button', class: 'btn small danger', text: `⚠︎ ${F.int(urgent)} تنبيه مهم`, onclick: () => ctx.nav(`#/er/case/${c.id}/now`) }) : null, full ? btn('المصير / إنهاء الحالة', () => dispositionForm(c), 'primary') : null),
+      ? h('div', { class: 'banner ok small' }, h('span', { class: 'grow', text: `${dispAr(c.disp)} · ${T(c.disp.at, t)} — بعد ${D(diffMin(c.arrival, c.disp.at))}` }), btn('تعديل', () => dispositionForm(c)))
+      : h('div', { class: 'btn-row compact' }, urgent && !full ? h('button', { type: 'button', class: 'btn small danger', text: `⚠︎ ${F.int(urgent)} تنبيه مهم`, onclick: () => ctx.nav(`#/er/case/${c.id}/now`) }) : null, full ? btn('المصير / إنهاء الحالة', () => quickDispSheet(c), 'primary') : null),
   );
 }
 
@@ -426,7 +431,7 @@ function consultsTab(c, cd, alerts, t) {
     h('button', { type: 'button', class: 'card weird', onclick: () => weirdForm(c) }, h('div', { text: c.weird || 'دوس واكتب أي حاجة غريبة أو مهمة ترجعلها' }), c.star ? h('div', { class: 'small', text: '★ متعلّمة' }) : null),
   );
   box.append(sectionTitle('المصير'));
-  box.append(list(row({ title: c.disp ? `${ER_DISPOSITIONS.find((x) => x.id === c.disp.type)?.ar} ${T(c.disp.at, t)}` : 'لسه في الاستقبال', subtitle: c.disp?.to || c.disp?.note || '', onclick: () => dispositionForm(c) })));
+  box.append(list(row({ title: c.disp ? dispAr(c.disp) : 'لسه في الاستقبال', subtitle: c.disp ? [T(c.disp.at, t), c.disp.note || ''].filter(Boolean).join(' · ') : 'دوس لإنهاء الحالة', onclick: () => (c.disp ? dispositionForm(c) : quickDispSheet(c)) })));
   return box;
 }
 
@@ -537,13 +542,61 @@ export function erShiftsScreen() {
         }),
       )
     : empty('لسه مفيش شيفتات');
-  return { title: 'الشيفتات', body };
+  const del = deletedShifts(s);
+  if (!del.length) return { title: 'الشيفتات', body };
+  const wrap = h('div', {}, body);
+  wrap.append(
+    h(
+      'details',
+      { class: 'more' },
+      h('summary', { text: `الشيفتات الممسوحة (${F.int(del.length)})` }),
+      list(
+        del.map(({ sh, cases }) =>
+          row({
+            title: `${F.date(sh.start.slice(0, 10))} ${F.digits(sh.start.slice(11, 16))} → ${sh.end ? F.digits(sh.end.slice(11, 16)) : '—'}`,
+            subtitle: `${F.int(cases)} حالة${sh.note ? ` · ${sh.note}` : ''}`,
+            end: btn('رجّعه', async () => {
+              try {
+                await ctx.run((b) => restoreShift(b, sh.id));
+                toast('الشيفت رجع');
+              } catch (e) {
+                toast(e.message, 'bad');
+              }
+            }),
+          }),
+        ),
+      ),
+    ),
+  );
+  return { title: 'الشيفتات', body: wrap };
 }
 
 export function erShiftScreen({ id }) {
   const s = ctx.state;
   const sh = s.entities.get('er.shift')?.get(id);
   if (!sh) return { title: 'غير موجود', body: empty('الشيفت غير موجود') };
+  if (sh.archived) {
+    const n = deletedShifts(s).find((x) => x.sh.id === id)?.cases || 0;
+    return {
+      title: 'شيفت ممسوح',
+      body: card(
+        h('div', { class: 'lbl', text: `الشيفت ده ممسوح (${F.int(n)} حالة)` }),
+        h('div', { class: 'small muted', text: 'مش داخل في القوايم ولا الإحصائيات.' }),
+        h(
+          'div',
+          { class: 'btn-row compact' },
+          btn('رجّعه', async () => {
+            try {
+              await ctx.run((b) => restoreShift(b, id));
+              toast('الشيفت رجع');
+            } catch (e) {
+              toast(e.message, 'bad');
+            }
+          }, 'primary'),
+        ),
+      ),
+    };
+  }
   const t = now();
   const cs = shiftCases(s, id);
   const body = h(
@@ -552,6 +605,7 @@ export function erShiftScreen({ id }) {
     card(h('div', { class: 'label-row' }, h('span', { class: 'lbl', text: `${F.date(sh.start.slice(0, 10))} ${F.digits(sh.start.slice(11, 16))} → ${sh.end ? T(sh.end, sh.start) : 'شغال'}` }), btn('تعديل', () => shiftEditForm(sh))), sh.end ? h('div', { class: 'small muted', text: `المدة ${D(diffMin(sh.start, sh.end))}` }) : null, h('div', { class: 'btn-row compact' }, btn('ورقة التسليم', () => handoverSheet(sh), 'primary'))),
     sectionTitle(`الحالات (${F.int(cs.length)})`),
     cs.length ? list(cs.map((c) => caseRow(c, t))) : empty('مفيش حالات'),
+    h('div', { class: 'btn-row' }, btn('مسح الشيفت', () => deleteShiftFlow(sh, { after: () => ctx.nav('#/er/shifts') }), 'danger')),
   );
   return { title: 'شيفت', body };
 }

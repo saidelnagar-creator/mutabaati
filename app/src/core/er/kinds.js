@@ -191,6 +191,9 @@ function checkCase(s, x) {
     check(isLocalDT(x.disp.at), 'وقت المصير غير صالح');
     check(x.disp.at >= x.arrival, 'وقت المصير قبل الوصول');
     optText(x.disp.to, 150, 'لفين/لمين');
+    optText(x.disp.place, 150, 'المكان');
+    optText(x.disp.code, 60, 'كود التنسيق');
+    optBool(x.disp.coord, 'التنسيق');
     optText(x.disp.note, 500, 'الملاحظة');
   }
   optText(x.note, 2000, 'الملاحظة');

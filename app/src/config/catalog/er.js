@@ -259,15 +259,17 @@ export const ER_FLAGS = [
 ];
 
 // ---------- مصير الحالة ----------
+// المعرّفات ثابتة. to/place/code = عناوين خانات التفاصيل اللي بتظهر للنوع ده (to = لفين/لمين، place = المكان، code = كود التنسيق).
+// quick = يظهر في الإنهاء السريع (الضغط المطوّل على الحالة)، بالترتيب ده.
 export const ER_DISPOSITIONS = [
-  { id: 'discharge', ar: 'خروج', en: 'Discharged' },
-  { id: 'ward', ar: 'حجز دور', en: 'Admitted (ward)' },
-  { id: 'icu', ar: 'حجز رعاية', en: 'Admitted (ICU)' },
-  { id: 'transfer', ar: 'تحويل', en: 'Transferred' },
-  { id: 'handover', ar: 'تسليم لزميل', en: 'Handed over' },
-  { id: 'lama', ar: 'خروج على مسؤوليته', en: 'Left against medical advice' },
+  { id: 'discharge', ar: 'خروج بالتحسن', en: 'Discharged (improved)', quick: 1 },
+  { id: 'ward', ar: 'حجز دور', en: 'Admitted (ward)', to: 'اسم الدور / القسم', place: 'المكان', quick: 3 },
+  { id: 'icu', ar: 'حجز رعاية', en: 'Admitted (ICU)', to: 'اسم الرعاية', place: 'المكان', code: 'كود التنسيق', quick: 4 },
+  { id: 'transfer', ar: 'تحويل', en: 'Transferred', to: 'المستشفى / الجهة', place: 'القسم', code: 'كود التنسيق', coord: true, quick: 5 },
+  { id: 'handover', ar: 'تسليم لزميل', en: 'Handed over', to: 'لمين' },
+  { id: 'lama', ar: 'خروج حسب الطلب', en: 'Discharged on request (DAMA)', quick: 2 },
   { id: 'death', ar: 'وفاة', en: 'Died' },
-  { id: 'other', ar: 'أخرى', en: 'Other' },
+  { id: 'other', ar: 'أخرى', en: 'Other', to: 'لفين / لمين' },
 ];
 
 // ---------- الأوقات المهمة ----------

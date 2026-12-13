@@ -1549,3 +1549,13 @@ button.card { display: grid; gap: 2px; width: 100%; text-align: start; font: inh
 pre.er-text { white-space: pre-wrap; word-break: break-word; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.45; font-family: ui-monospace, Menlo, monospace; text-align: left; user-select: text; -webkit-user-select: text; }
 .chips.quick.ltr { direction: ltr; justify-content: flex-end; }
 .er-head .ph-top { display: flex; align-items: flex-start; gap: 6px; }
+
+/* الاستقبال: الإنهاء السريع (ضغط مطوّل) */
+.long-press { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.hint-line { margin: -4px 2px 8px; }
+.quick-disp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.quick-disp .btn { min-height: 52px; font-size: 16px; font-weight: 700; }
+.quick-disp .btn.primary { grid-column: 1 / -1; }
+.quick-disp .btn.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.disp-details { display: grid; gap: 4px; }
+.disp-details .chips.quick { margin-top: 6px; }

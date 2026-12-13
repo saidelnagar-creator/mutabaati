@@ -20,6 +20,14 @@ const sexEn = (s) => (s === 'F' ? 'F' : 'M');
 export const iso = (x) => (x === null || x === undefined || x === '' ? '' : /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(String(x)) ? `\u2068${x}\u2069` : String(x));
 
 // ---------- أجزاء مشتركة ----------
+// المصير بالإنجليزي: النوع (+ بالتنسيق) — الجهة، المكان (كود التنسيق).
+export function dispEn(d) {
+  if (!d) return '';
+  const x = ER_DISPOSITIONS.find((y) => y.id === d.type);
+  const where = [d.to, d.place].filter(Boolean).map(iso).join(', ');
+  return `${x?.en || d.type}${d.coord ? ' via coordination' : ''}${where ? ` — ${where}` : ''}${d.code ? ` (coordination code ${iso(d.code)})` : ''}`;
+}
+
 export function dxText(c, crisis = null, { en = true } = {}) {
   const parts = (c.dx || []).map((d) => {
     const x = ER_DX.find((y) => y.id === d);
@@ -201,8 +209,7 @@ export function ticketView(s, caseId) {
   });
   sec('readmit', 'Admitted within 2 weeks?', [['', cd.readmit ? `Yes (${dmy(cd.readmit.arrival)})` : cd.before.length ? 'No' : '']]);
   if (c.disp) {
-    const d = ER_DISPOSITIONS.find((x) => x.id === c.disp.type);
-    sec('disp', 'Disposition', [['', `${d?.en || c.disp.type} at ${dtEn(c.disp.at, c.arrival)}${c.disp.to ? ` — ${iso(c.disp.to)}` : ''}${c.disp.note ? ` (${iso(c.disp.note)})` : ''}`]]);
+    sec('disp', 'Disposition', [['', `${dispEn(c.disp)} at ${dtEn(c.disp.at, c.arrival)}${c.disp.note ? ` (${iso(c.disp.note)})` : ''}`]]);
   }
   return out;
 }
@@ -268,8 +275,7 @@ export function caseTextEn(s, caseId, { now, withName = false } = {}) {
   if (ms.length) L.push(`Milestones: ${ms.join('; ')}`);
   if (c.weird) L.push(`Note: ${iso(c.weird)}`);
   if (c.disp) {
-    const d = ER_DISPOSITIONS.find((x) => x.id === c.disp.type);
-    L.push(`Disposition: ${d?.en || c.disp.type} at ${dtEn(c.disp.at, c.arrival)} (ER stay ${durEn(diffMin(c.arrival, c.disp.at))})${c.disp.to ? ` — ${iso(c.disp.to)}` : ''}`);
+    L.push(`Disposition: ${dispEn(c.disp)} at ${dtEn(c.disp.at, c.arrival)} (ER stay ${durEn(diffMin(c.arrival, c.disp.at))})`);
   } else if (now) {
     const ng = nextGlucose(cd, now);
     const status = [cd.ivRunning ? `on IV insulin ${n(cd.ivRunning.r.uh)} U/h` : '', ng ? `next glucose ${t(ng.due)}` : ''].filter(Boolean).join('; ');
@@ -318,8 +324,7 @@ export function handoverText(s, { shift = null, now, withName = true } = {}) {
     L.push('Closed:');
     for (const c of done) {
       const cd = caseData(s, c.id);
-      const d = ER_DISPOSITIONS.find((x) => x.id === c.disp.type);
-      L.push(`- ${withName && cd.p?.name ? `${iso(cd.p.name)}, ` : ''}${dxText(c, cd.crisis)} → ${d?.en || c.disp.type} ${dtEn(c.disp.at, now)}${c.disp.to ? ` (${iso(c.disp.to)})` : ''}`);
+      L.push(`- ${withName && cd.p?.name ? `${iso(cd.p.name)}, ` : ''}${dxText(c, cd.crisis)} → ${dispEn(c.disp)} ${dtEn(c.disp.at, now)}`);
     }
   }
   return L.join('\n');

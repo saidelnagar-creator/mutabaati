@@ -24,11 +24,12 @@ import {
   VITALS,
 } from '../../config/catalog/er.js';
 import { erFactorGroups, erSettings, erSpecialtiesMap } from '../../core/er/catalog.js';
-import { ageNow, findErPatients, openCases, openShift, patientCases } from '../../core/er/data.js';
+import { ageNow, dispSuggestions, findErPatients, lastPlace, openCases, openShift, patientCases } from '../../core/er/data.js';
+import { deleteShift, shiftDeletePlan } from '../../core/er/ops.js';
 import { caseData, isHypoCase, isHyperCase } from '../../core/er/case.js';
 import { dxText, suggestHpi } from '../../core/er/text.js';
 import { plainNum } from '../../core/num.js';
-import { D, dtField, dxAr, now, quickBtns, T, textActions, textBox } from './widgets.js';
+import { D, dispAr, dtField, dxAr, now, quickBtns, T, textActions, textBox } from './widgets.js';
 import { handoverText } from '../../core/er/text.js';
 import { diffMin } from '../../core/er/time.js';
 
@@ -744,22 +745,143 @@ export function flagForm(c, flagId) {
 }
 
 // ---------- المصير ----------
+// خانات تفاصيل المصير حسب النوع (الجهة، المكان، بالتنسيق، كود التنسيق) + اقتراحات من اللي اتكتب قبل كده.
+function dispDetails(c, type, cur = {}) {
+  const x = ER_DISPOSITIONS.find((y) => y.id === type);
+  const box = h('div', { class: 'disp-details' });
+  const f = {};
+  const s = ctx.state;
+  const sugg = (inp, key, onPick = null) => {
+    const vs = dispSuggestions(s, type, key);
+    return vs.length
+      ? quickBtns(
+          vs.map((v) => ({ value: v, label: v })),
+          (v) => {
+            inp.value = v;
+            onPick?.(v);
+          },
+          'wrap',
+        )
+      : null;
+  };
+  if (x?.to) {
+    f.to = textInput(cur.to || '', x.to);
+    box.append(field(x.to, h('div', {}, f.to, sugg(f.to, 'to', (v) => f.place && !f.place.value.trim() && (f.place.value = lastPlace(s, type, v) || '')))));
+  }
+  if (x?.place) {
+    f.place = textInput(cur.place || '', type === 'transfer' ? 'اختياري' : 'مثلاً: المبنى الجديد — الدور التالت');
+    box.append(field(x.place, h('div', {}, f.place, sugg(f.place, 'place'))));
+  }
+  if (x?.coord) {
+    f.coord = checkbox('بالتنسيق', cur.coord ?? !!c.flags?.coord);
+    box.append(f.coord);
+  }
+  if (x?.code) {
+    f.code = textInput(cur.code || c.flags?.coord?.code || '', 'اختياري');
+    f.code.dir = 'ltr';
+    box.append(field(x.code, f.code));
+  }
+  return {
+    el: box,
+    read: () => ({
+      ...(f.to && txt(f.to) ? { to: txt(f.to) } : {}),
+      ...(f.place && txt(f.place) ? { place: txt(f.place) } : {}),
+      ...(f.coord?.input.checked ? { coord: true } : {}),
+      ...(f.code && txt(f.code) ? { code: txt(f.code) } : {}),
+    }),
+  };
+}
+
+const checkDispAt = (c, t) => {
+  if (!t) throw new Error('اكتب الساعة');
+  if (t < c.arrival) throw new Error('الساعة قبل وقت الوصول');
+};
+
+// إنهاء الحالة بسرعة (الضغط المطوّل على الحالة، أو زرار «المصير / إنهاء الحالة»):
+// خروج بالتحسن / خروج حسب الطلب بلمسة، والحجز والتحويل بالاسم والمكان والتنسيق.
+export function quickDispSheet(c) {
+  const cd = caseData(ctx.state, c.id);
+  openSheet(`إنهاء الحالة — ${cd.p?.name || ''}`, (body, close) => {
+    const err = errorBox();
+    const at = dtField('الساعة');
+    const detail = h('div', {});
+    const done = async (disp) => {
+      await upsertCase(c, { disp });
+      close();
+      toast(`اتقفلت: ${dispAr(disp)}`);
+    };
+    const now1 = async (type) => {
+      err.show('');
+      try {
+        const t = at.get();
+        checkDispAt(c, t);
+        await done({ type, at: t });
+      } catch (e) {
+        err.show(e.message);
+      }
+    };
+    const grid = h('div', { class: 'quick-disp' });
+    const openDetail = (x, label, btnEl) => {
+      for (const el of grid.children) el.classList.toggle('on', el === btnEl);
+      clear(detail);
+      const d = dispDetails(c, x.id, x.id === 'transfer' ? { coord: true } : {});
+      detail.append(
+        h('div', { class: 'card small' }, h('div', { class: 'title', text: label }), d.el),
+        saveButton(
+          'حفظ',
+          async () => {
+            const t = at.get();
+            checkDispAt(c, t);
+            await done({ type: x.id, at: t, ...d.read() });
+          },
+          err,
+        ),
+      );
+    };
+    const byId = (id) => ER_DISPOSITIONS.find((x) => x.id === id);
+    const big = (id, label, cls = '') => h('button', { type: 'button', class: `btn ${cls}`, text: label, onclick: (e) => (byId(id).to ? openDetail(byId(id), label, e.currentTarget) : now1(id)) });
+    grid.append(big('discharge', 'خروج بالتحسن', 'primary'), big('lama', 'خروج حسب الطلب'), big('ward', 'حجز دور'), big('icu', 'حجز رعاية'), big('transfer', 'تحويل بالتنسيق'));
+    body.append(
+      at,
+      grid,
+      detail,
+      err,
+      h(
+        'div',
+        { class: 'btn-row compact' },
+        h('button', { type: 'button', class: 'btn small', text: 'مصير تاني (تسليم، وفاة…)', onclick: () => (close(), dispositionForm(c)) }),
+        h('button', { type: 'button', class: 'btn small', text: 'فتح الحالة', onclick: () => (close(), ctx.nav(`#/er/case/${c.id}`)) }),
+      ),
+    );
+  });
+}
+
 export function dispositionForm(c) {
   openSheet('مصير الحالة', (body, close) => {
     const err = errorBox();
     let type = c.disp?.type || '';
+    const holder = h('div', {});
+    let details = null;
+    const drawDetails = () => {
+      clear(holder);
+      details = type ? dispDetails(c, type, c.disp?.type === type ? c.disp : {}) : null;
+      if (details) holder.append(details.el);
+    };
     const typeChips = chips(
       ER_DISPOSITIONS.map((x) => ({ value: x.id, label: x.ar })),
       type,
-      (v) => (type = v),
+      (v) => {
+        type = v;
+        drawDetails();
+      },
     );
+    drawDetails();
     const at = dtField('الساعة', c.disp?.at || null);
-    const to = textInput(c.disp?.to || '', 'لفين / لمين (اختياري)');
     const note = textInput(c.disp?.note || '', 'ملاحظة');
     body.append(
       field('المصير', typeChips),
       at,
-      field('لفين / لمين', to),
+      holder,
       field('ملاحظة', note),
       err,
       saveButton(
@@ -767,9 +889,8 @@ export function dispositionForm(c) {
         async () => {
           if (!type) throw new Error('اختار المصير');
           const t = at.get();
-          if (!t) throw new Error('اكتب الساعة');
-          if (t < c.arrival) throw new Error('الساعة قبل وقت الوصول');
-          await upsertCase(c, { disp: { type, at: t, ...(txt(to) ? { to: txt(to) } : {}), ...(txt(note) ? { note: txt(note) } : {}) } });
+          checkDispAt(c, t);
+          await upsertCase(c, { disp: { type, at: t, ...(details ? details.read() : {}), ...(txt(note) ? { note: txt(note) } : {}) } });
           close();
           toast('اتحفظ');
         },
@@ -878,11 +999,11 @@ export function shiftEditForm(sh) {
         },
         err,
       ),
-      sh.end
-        ? h(
-            'div',
-            { class: 'btn-row' },
-            h('button', {
+      h(
+        'div',
+        { class: 'btn-row' },
+        sh.end
+          ? h('button', {
               type: 'button',
               class: 'btn small',
               text: 'فتح الشيفت تاني',
@@ -890,11 +1011,27 @@ export function shiftEditForm(sh) {
                 await ctx.run((b) => b.upsert('er.shift', { id: sh.id, end: null }));
                 close();
               },
-            }),
-          )
-        : null,
+            })
+          : null,
+        h('button', { type: 'button', class: 'btn small danger', text: 'مسح الشيفت', onclick: () => (close(), deleteShiftFlow(sh)) }),
+      ),
     );
   });
+}
+
+// مسح شيفت كامل (للتجربة ببيانات وهمية): أرشفة الشيفت وحالاته ومرضاه اللي ملهمش غيره — من القوايم والإحصائيات.
+export async function deleteShiftFlow(sh, { after = null } = {}) {
+  const plan = shiftDeletePlan(ctx.state, sh.id);
+  const ok = await confirmDialog({
+    title: 'مسح الشيفت؟',
+    message: `هيتشال الشيفت و${F.int(plan.cases.length)} حالة${plan.open ? ` (منهم ${F.int(plan.open)} لسه مفتوحة)` : ''}${plan.patients.length ? ` و${F.int(plan.patients.length)} مريض ملهمش دخلات تانية` : ''} من القوايم والإحصائيات. تقدر ترجّعه من «الشيفتات» ← «الشيفتات الممسوحة».`,
+    okText: 'امسح',
+    danger: true,
+  });
+  if (!ok) return;
+  await ctx.run((b) => deleteShift(b, sh.id));
+  toast('الشيفت اتمسح');
+  if (after) after();
 }
 
 // إنهاء الشيفت: مصير كل حالة مفتوحة ← قفل الشيفت ← ورقة التسليم.
