@@ -14,6 +14,7 @@ import { rulesScreen, ruleScreen } from './screens/rules.js';
 import { moreScreen, settingsScreen, sourcesScreen, screeningScreen, labsCatalogScreen, aboutScreen, helpScreen } from './screens/more.js';
 import { backupScreen } from './screens/backup.js';
 import { reportScreen, reportsScreen } from './screens/reports.js';
+import { erBoardScreen, erCaseScreen, erListScreen, erPatientScreen, erPatientsScreen, erSettingsScreen, erShiftScreen, erShiftsScreen, erStatsScreen } from './er/screens.js';
 
 // [مسار، شاشة، التبويب]
 const ROUTES = [
@@ -39,11 +40,24 @@ const ROUTES = [
   [/^\/reports$/, reportsScreen, 'more'],
   [/^\/about$/, aboutScreen, 'more'],
   [/^\/help$/, helpScreen, 'more'],
+  // الاستقبال (ui/er/screens.js)
+  [/^\/er$/, erBoardScreen, 'er'],
+  [/^\/er\/case\/([^/]+)$/, (m) => erCaseScreen({ id: m[1] }), 'er'],
+  [/^\/er\/case\/([^/]+)\/([a-z]+)$/, (m) => erCaseScreen({ id: m[1], tab: m[2] }), 'er'],
+  [/^\/er\/patients$/, erPatientsScreen, 'er'],
+  [/^\/er\/patient\/([^/]+)$/, (m) => erPatientScreen({ id: m[1] }), 'er'],
+  [/^\/er\/shifts$/, erShiftsScreen, 'er'],
+  [/^\/er\/shift\/([^/]+)$/, (m) => erShiftScreen({ id: m[1] }), 'er'],
+  [/^\/er\/stats$/, () => erStatsScreen(), 'er'],
+  [/^\/er\/stats\/(\d{4}-\d{2})$/, (m) => erStatsScreen({ ym: m[1] }), 'er'],
+  [/^\/er\/settings$/, erSettingsScreen, 'er'],
+  [/^\/er\/lists\/([a-z]+)$/, (m) => erListScreen({ which: m[1] }), 'er'],
 ];
 
 const TABS = [
   ['#/', 'home', 'الرئيسية', 'home'],
   ['#/patients', 'users', 'المرضى', 'patients'],
+  ['#/er', 'pulse', 'الاستقبال', 'er'],
   ['#/library', 'pill', 'الأدوية', 'library'],
   ['#/calc', 'calc', 'الحاسبات', 'calc'],
   ['#/more', 'more', 'المزيد', 'more'],
@@ -193,6 +207,15 @@ export function startApp(store) {
   });
   if (store.meta.pin) lockScreen(render);
   else render();
+  // لوحة الاستقبال وشاشة الحالة بتتحدث كل دقيقة (معاد القياس، التأخير، مدة الإقامة)
+  // طالما مفيش نافذة مفتوحة ولا قفل ولا خانة بيتكتب فيها.
+  setInterval(() => {
+    if (document.hidden || document.querySelector('.lock, .sheet-backdrop')) return;
+    if (!/^\/er(\/case\/[^/]+(\/[a-z]+)?)?$/.test(currentPath())) return;
+    const a = document.activeElement;
+    if (a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    render();
+  }, 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) lockedAt = Date.now();
     else if (store.meta.pin && lockedAt && Date.now() - lockedAt > RULES.pinLockMinutes * 60000 && !document.querySelector('.lock')) lockScreen(render);

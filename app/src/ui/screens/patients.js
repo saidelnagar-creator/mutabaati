@@ -14,6 +14,9 @@ import { LEVELS } from '../../config/catalog/alerts.js';
 import { DM_TYPES, CONDITIONS } from '../../config/catalog/conditions.js';
 import { RULES } from '../../config/rules.js';
 import { addDays, cmp } from '../../core/util.js';
+import { openCases } from '../../core/er/data.js';
+import { caseAlerts } from '../../core/er/alerts.js';
+import { nowLocal } from '../../core/er/time.js';
 
 const filters = { q: '', source: 'all', dm: 'all', cond: 'all', status: 'active', sort: 'name' };
 
@@ -83,6 +86,13 @@ export function homeScreen() {
   const store = ctx.store;
   const body = h('div', {});
   if (store.backupDue()) body.append(h('div', { class: 'banner warn' }, h('span', { class: 'grow', text: `في ${F.int(store.unsavedChanges())} تغيير مش في أي نسخة احتياطية.` }), h('button', { type: 'button', class: 'btn small', text: 'نسخ الآن', onclick: () => ctx.nav('#/backup') })));
+  // حالات الاستقبال المفتوحة (لو فيه) — اختصار للوحة الشيفت
+  const erOpen = openCases(ctx.state);
+  if (erOpen.length) {
+    const t = nowLocal();
+    const urgentEr = erOpen.reduce((n, c) => n + caseAlerts(ctx.state, c.id, t).filter((a) => a.level === 'bad').length, 0);
+    body.append(h('div', { class: `banner ${urgentEr ? 'bad' : 'info'}` }, h('span', { class: 'grow', text: `الاستقبال: ${F.int(erOpen.length)} حالة مفتوحة${urgentEr ? ` — ${F.int(urgentEr)} تنبيه مهم` : ''}` }), h('button', { type: 'button', class: 'btn small', text: 'افتح', onclick: () => ctx.nav('#/er') })));
+  }
   const search = h('input', { class: 'search', type: 'search', placeholder: 'ابحث عن مريض…', 'aria-label': 'بحث عن مريض' });
   search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {

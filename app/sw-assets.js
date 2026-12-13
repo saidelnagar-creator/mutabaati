@@ -1,5 +1,5 @@
 // ملف مولَّد — لا تعدّله يدوياً. التوليد: npm run sw:assets
-self.__ASSETS_VERSION = '578b194478b2';
+self.__ASSETS_VERSION = '767b321db1f8';
 self.__ASSETS = [
  "./",
  "./css/app.css",
@@ -13,6 +13,7 @@ self.__ASSETS = [
  "./src/config/catalog/care.js",
  "./src/config/catalog/conditions.js",
  "./src/config/catalog/drugs.js",
+ "./src/config/catalog/er.js",
  "./src/config/catalog/labs.js",
  "./src/config/defaults.js",
  "./src/config/rules.js",
@@ -26,6 +27,16 @@ self.__ASSETS = [
  "./src/core/crypto-backup.js",
  "./src/core/drive.js",
  "./src/core/engine.js",
+ "./src/core/er/alerts.js",
+ "./src/core/er/case.js",
+ "./src/core/er/catalog.js",
+ "./src/core/er/data.js",
+ "./src/core/er/insulin.js",
+ "./src/core/er/kinds.js",
+ "./src/core/er/stats.js",
+ "./src/core/er/text.js",
+ "./src/core/er/time.js",
+ "./src/core/er/vbg.js",
  "./src/core/followup.js",
  "./src/core/glucose.js",
  "./src/core/kinds.js",
@@ -49,6 +60,10 @@ self.__ASSETS = [
  "./src/ui/components.js",
  "./src/ui/ctx.js",
  "./src/ui/dom.js",
+ "./src/ui/er/forms-case.js",
+ "./src/ui/er/forms-tx.js",
+ "./src/ui/er/screens.js",
+ "./src/ui/er/widgets.js",
  "./src/ui/forms-clinical.js",
  "./src/ui/forms-common.js",
  "./src/ui/forms-meds.js",

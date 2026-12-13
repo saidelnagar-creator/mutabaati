@@ -30,6 +30,7 @@ app/
       conditions.js         أنواع السكر، الحالات المصاحبة وتفاصيلها و ICD-10
       alerts.js             قواعد التنبيهات (DSL شرطي + params قابلة للتعديل + مرجع)
       care.js               المتابعات الدورية، مجموعات الأهداف، خانات القراءات، مستويات الهبوط، الفحوصات
+      er.js                 الاستقبال: التشخيصات، الأسباب (مجموعات + تفاصيل)، المحاليل، الأدوية، التخصصات، المصير، خانات VBG، القواعد (ER_RULES) والإعدادات الافتراضية
   src/core/                 منطق خالص: لا DOM ولا IndexedDB، يعمل في Node
     state.js engine.js      الحالة = fold(الأحداث). 4 أحداث عامة فقط (انظر أدناه)
     kinds.js                أنواع الكيانات والقيود: التحقق (رسائل عربية) والوصف. الجرعة والتاريخ متغير الدقة
@@ -43,9 +44,13 @@ app/
     glucose.js              SMBG، CGM، الهبوط، الأهداف
     followup.js             المتابعات الدورية والمهام المنتظرة
     backup.js crypto-backup.js drive.js sha256.js xlsx.js num.js util.js age.js migrations/
+    er/                     الاستقبال (منطق خالص): time (وقت محلي بالدقيقة)، data (الفهارس، الشيفت، البحث بالاسم)، catalog (القوايم + تعديلات الطبيب)،
+                            kinds (er.patient/shift/case/consult + قيود er.vbg/glucose/ketones/insulin/fluid/med/vitals/note)، vbg (قراية الورقة، المشتقات، الشدة، التحسن)،
+                            insulin (النقط ← ml/h ← U/h، الاقتراحات بالوزن)، case (ملخص الحالة، الخط الزمني، المحطات، ميعاد القياس)، alerts، text (التذكرة، النص، التسليم)، stats
   src/storage/              store.js (فتح، ترحيل آمن، snapshots، استيراد، مخزن الصور files)، idb.js، mirror.js، drive-sync.js
   src/ui/                   app.js (المسارات، القفل)، components.js، widgets.js (تاريخ متغير الدقة، اختيار دواء، بناء الجرعة)،
                             chart.js (SVG)، forms-*.js، screens/ (patients, patient, library, calc, rules, reports, backup, more)
+                            er/ (screens: اللوحة، الحالة بتبويباتها، المرضى، الشيفتات، الإحصائيات، الإعدادات؛ forms-case، forms-tx، widgets)
 tests/unit tests/e2e        بيانات وهمية فقط
 tools/                      serve، gen-sw-assets، make-icons
 docs/                       USER_GUIDE، CLINICAL_SOURCES، SECURITY، DEPLOY، ASSUMPTIONS، ROADMAP، CHANGELOG
@@ -58,8 +63,8 @@ docs/                       USER_GUIDE، CLINICAL_SOURCES، SECURITY، DEPLOY، 
 
 | الحدث | المعنى |
 |---|---|
-| `entity.upsert {kind, item}` | مريض، حالة مصاحبة (`condition` بتاريخ بداية/نهاية)، مهمة منتظرة (`task`)، مصدر، تعديل/إضافة دواء (`drug.generic`/`drug.product`)، تحليل (`lab.test`)، قاعدة (`rule`)، مراجعة تنبيه (`alert.ack`). الحقول المرسلة تحل محل القديمة، و`undefined` تتحول `null` |
-| `entry.add {entry}` | قيد بتاريخ لا يُعدَّل: `visit`، `labs`، `med.start`/`med.change`/`med.stop`، `smbg`، `cgm`، `hypo`، `exam`، `photo`، `note` |
+| `entity.upsert {kind, item}` | مريض، حالة مصاحبة (`condition` بتاريخ بداية/نهاية)، مهمة منتظرة (`task`)، مصدر، تعديل/إضافة دواء (`drug.generic`/`drug.product`)، تحليل (`lab.test`)، قاعدة (`rule`)، مراجعة تنبيه (`alert.ack`)، والاستقبال (`er.patient`، `er.shift`، `er.case`، `er.consult`، وبنود القوايم `er.factor/drug/fluid/specialty/rule`). الحقول المرسلة تحل محل القديمة، و`undefined` تتحول `null` |
+| `entry.add {entry}` | قيد بتاريخ لا يُعدَّل: `visit`، `labs`، `med.start`/`med.change`/`med.stop`، `smbg`، `cgm`، `hypo`، `exam`، `photo`، `note`، وقيود الاستقبال `er.*` (بـ `caseId` و`time`) |
 | `entry.void {entryId, reason}` | إلغاء. التعديل = إلغاء + قيد جديد يحمل `replaces` |
 | `settings.set {key, value}` | إعداد عام (ومنه فترات المتابعة `screen.<id>`) |
 

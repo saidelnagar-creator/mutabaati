@@ -6,6 +6,7 @@ import { EXAMS, HYPO_CAUSES, SMBG_SLOTS, TARGET_PROFILES } from '../config/catal
 import { conditionsMap, generic, labTest, product } from './catalog.js';
 import { entity } from './state.js';
 import { check, isDate, isId, nonEmpty } from './util.js';
+import { ER_ENTITY_KINDS, ER_ENTRY_KINDS } from './er/kinds.js';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const optNum = (x, lo, hi, label) => {
@@ -179,7 +180,8 @@ export const ENTITY_KINDS = {
       check(nonEmpty(x.ruleId), 'القاعدة غير محددة');
       optText(x.note, 500, 'الملاحظة');
     },
-  },
+  },  // الاستقبال (core/er/kinds.js)
+  ...ER_ENTITY_KINDS,
 };
 
 // ---------- القيود ----------
@@ -350,6 +352,8 @@ export const ENTRY_KINDS = {
     },
     describe: (s, e) => ({ title: 'ملاحظة', sub: e.text }),
   },
+  // الاستقبال (core/er/kinds.js)
+  ...ER_ENTRY_KINDS,
 };
 
 // أدوات بحث صغيرة عن بداية/إيقاف دواء (تستخدمها التحققات و meds.js).

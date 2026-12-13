@@ -9,6 +9,7 @@ import { screeningFor, openTasks, tasksCoveredByLabs } from '../../app/src/core/
 import { compareTable, derivedByDate, toCanonical } from '../../app/src/core/labs.js';
 import { labTest } from '../../app/src/core/catalog.js';
 import { smbgReadings, smbgStats, cgmEvaluate, targetsFor } from '../../app/src/core/glucose.js';
+import { caseAlerts } from '../../app/src/core/er/alerts.js';
 
 const TODAY = '2026-11-20';
 const now = { now: '2026-11-20T10:00:00.000Z' };
@@ -237,4 +238,112 @@ test('تعديل عنصر في المكتبة الافتراضية يُدمج (�
   b.upsert('drug.product', { id: 'glucophage', v: [[500], [850], [1000], [750]] }, now);
   b.upsert('lab.test', { id: 'alt', ref: { lo: 0, hi: 35 } }, now);
   b.upsert('drug.product', { name: 'دواء محلي', g: ['metformin'], v: [[500]], unit: 'tab', form: 'tab' }, now);
+});
+
+// ================= الاستقبال: سيناريو لكل قاعدة تنبيه (config/catalog/er.js → ER_RULES) =================
+
+const ED = '2026-12-01';
+function erCase({ dx = ['dka'], weight = 60 } = {}) {
+  const b = Book.seeded();
+  b.upsert('er.patient', { id: 'ep', name: 'مريض وهمي', sex: 'M', age: 30, ageAt: ED }, now);
+  b.upsert('er.shift', { id: 'es', start: `${ED}T08:00` }, now);
+  b.upsert('er.case', { id: 'ec', patientId: 'ep', shiftId: 'es', arrival: `${ED}T09:00`, dx, weight }, now);
+  return b;
+}
+const erAdd = (b, kind, time, x) => b.addEntry({ kind, caseId: 'ec', date: ED, time, ...x }, now);
+const IV20 = { route: 'iv', units: 50, vol: 500, mode: 'drops', drops: 20, df: 20 };
+const erAlerts = (b, time) => caseAlerts(b.state, 'ec', `${ED}T${time}`);
+const erIds = (b, time) => erAlerts(b, time).map((a) => a.id);
+
+test('الاستقبال — البوتاسيوم: واطي (قبل الإنسولين وبعده) وعالي جداً، ومن غير VBG مفيش تنبيه', () => {
+  const b = erCase();
+  assert.deepEqual(erIds(b, '09:05'), [], 'بيانات ناقصة = لا تنبيه');
+  erAdd(b, 'er.vbg', '09:10', { v: { ph: 7.2, hco3: 12, k: 3.2 } });
+  let a = erAlerts(b, '09:15').find((x) => x.id === 'k-low');
+  assert.match(a.msg, /قبل ما تبدأ الإنسولين/);
+  erAdd(b, 'er.insulin', '09:20', IV20);
+  a = erAlerts(b, '09:25').find((x) => x.id === 'k-low');
+  assert.match(a.msg, /أجّل\/وقّف الإنسولين/);
+  const b2 = erCase();
+  erAdd(b2, 'er.vbg', '09:10', { v: { k: 6.6 } });
+  const ids = erIds(b2, '09:15');
+  assert.ok(ids.includes('k-high') && !ids.includes('k-low'));
+});
+
+test('الاستقبال — السكر: واطي (رقم أو LO)، ضيف dextrose، ولو الـ dextrose شغال يسكت', () => {
+  const h = erCase({ dx: ['hypo'] });
+  erAdd(h, 'er.glucose', '09:05', { v: 48 });
+  assert.ok(erIds(h, '09:06').includes('glu-low'));
+  erAdd(h, 'er.glucose', '09:20', { lo: true });
+  assert.ok(erIds(h, '09:21').includes('glu-low'));
+  const b = erCase();
+  erAdd(b, 'er.insulin', '09:30', IV20);
+  erAdd(b, 'er.glucose', '13:00', { v: 230 });
+  assert.ok(erIds(b, '13:05').includes('glu-dextrose'));
+  erAdd(b, 'er.fluid', '13:10', { fluid: 'd5', vol: 500, hours: 4 });
+  assert.ok(!erIds(b, '13:15').includes('glu-dextrose'));
+});
+
+test('الاستقبال — معدل نزول السكر: سريع (> 100/س) وبطيء (< 50/س والسكر فوق 250 على IV)', () => {
+  const b = erCase();
+  erAdd(b, 'er.insulin', '09:30', IV20);
+  erAdd(b, 'er.glucose', '10:30', { v: 450 });
+  erAdd(b, 'er.glucose', '11:30', { v: 300 });
+  const fast = erAlerts(b, '11:35').find((x) => x.id === 'glu-fast');
+  assert.match(fast.msg, /150/);
+  const s = erCase();
+  erAdd(s, 'er.insulin', '09:30', IV20);
+  erAdd(s, 'er.glucose', '10:30', { v: 420 });
+  erAdd(s, 'er.glucose', '11:30', { v: 400 });
+  const ids = erIds(s, '11:35');
+  assert.ok(ids.includes('glu-slow') && !ids.includes('glu-fast'));
+});
+
+test('الاستقبال — التحسن: كامل (pH/HCO3 + BHB < 0.6) أو جزئي (من غير كيتونات)', () => {
+  const b = erCase();
+  erAdd(b, 'er.insulin', '09:30', IV20);
+  erAdd(b, 'er.vbg', '18:00', { v: { ph: 7.34, hco3: 19 } });
+  let a = erAlerts(b, '18:05').find((x) => x.id === 'resolved');
+  assert.equal(a.level, 'info');
+  erAdd(b, 'er.ketones', '18:30', { bhb: 0.4 });
+  a = erAlerts(b, '18:35').find((x) => x.id === 'resolved');
+  assert.equal(a.level, 'ok');
+  assert.match(a.msg, /overlap/);
+});
+
+test('الاستقبال — مؤشرات DKA الشديدة (JBDS): pH، HCO3، BHB، الوعي، النبض، الضغط', () => {
+  const b = erCase();
+  erAdd(b, 'er.vbg', '09:10', { v: { ph: 6.95, pco2: 15, k: 4.5 } });
+  erAdd(b, 'er.ketones', '09:12', { bhb: 6.4 });
+  erAdd(b, 'er.vitals', '09:15', { v: { gcs: 11, pulse: 125, sbp: 85 } });
+  const a = erAlerts(b, '09:20').find((x) => x.id === 'severe');
+  for (const re of [/pH 6\.95/, /BHB 6\.4/, /GCS 11/, /Pulse 125/, /SBP 85/]) assert.match(a.msg, re);
+  const h = erCase({ dx: ['hypo'] });
+  erAdd(h, 'er.vitals', '09:15', { v: { pulse: 125 } });
+  assert.ok(!erIds(h, '09:20').includes('severe'), 'مش DKA');
+});
+
+test('الاستقبال — قياس السكر المتأخر (IV كل ساعة) وعرض مستني رد', () => {
+  const b = erCase();
+  erAdd(b, 'er.insulin', '09:30', IV20);
+  erAdd(b, 'er.glucose', '10:30', { v: 380 });
+  assert.ok(!erIds(b, '11:35').includes('glu-due'), 'في حدود السماح (10 د)');
+  assert.ok(erIds(b, '11:45').includes('glu-due'));
+  b.upsert('er.consult', { id: 'k1', caseId: 'ec', spec: 'cardio', notifiedAt: `${ED}T10:00`, notifiedTo: 'نائب القلب' }, now);
+  assert.ok(!erIds(b, '10:50').includes('consult-wait'));
+  assert.ok(erIds(b, '11:05').includes('consult-wait'));
+  b.upsert('er.consult', { id: 'k1', replied: true, repliedAt: `${ED}T11:10` }, now);
+  assert.ok(!erIds(b, '11:15').includes('consult-wait'));
+});
+
+test('الاستقبال — قفل قاعدة وتعديل أرقامها، والحالة المقفولة مالهاش تنبيهات', () => {
+  const b = erCase();
+  erAdd(b, 'er.vbg', '09:10', { v: { k: 3.2 } });
+  assert.ok(erIds(b, '09:15').includes('k-low'));
+  b.upsert('er.rule', { id: 'k-low', enabled: true, params: { k: 3.0 } }, now);
+  assert.ok(!erIds(b, '09:15').includes('k-low'), 'الحد اتغير لـ 3.0');
+  b.upsert('er.rule', { id: 'k-low', enabled: false, params: { k: 3.5 } }, now);
+  assert.ok(!erIds(b, '09:15').includes('k-low'), 'القاعدة مقفولة');
+  b.upsert('er.case', { id: 'ec', disp: { type: 'ward', at: `${ED}T12:00` } }, now);
+  assert.deepEqual(erIds(b, '12:05'), []);
 });

@@ -8,10 +8,18 @@ const el = (tag, attrs = {}) => {
   for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) e.setAttribute(k, v);
   return e;
 };
-const t = (iso) => Date.parse(iso + 'T00:00:00Z');
+const day = (iso) => Date.parse(iso + 'T00:00:00Z');
+
+// وقت محلي 'YYYY-MM-DDTHH:MM' ← مللي ثانية (لمحور الوقت في الاستقبال).
+const tm = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0);
 
 // series: [{ points: [{x:'YYYY-MM-DD', y}], cls }]. band: {lo, hi} نطاق مقبول. lines: [{y, cls}] خطوط أفقية.
-export function lineChart({ series, band = null, lines = [], height = 150, dp = 1, title = '' }) {
+// time: true ← x وقت 'YYYY-MM-DDTHH:MM' والمحور بالساعة.
+export function lineChart({ series, band = null, lines = [], height = 150, dp = 1, title = '', time = false }) {
+  const t = time ? tm : day;
+  const xText = time ? (s) => F.digits(s.slice(11, 16)) : F.dateShort;
+  const tipText = time ? (s) => F.digits(`${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`) : F.date;
+  const pad1 = time ? 30 * 60000 : 86400000 * 15;
   const W = 340;
   const H = height;
   const pad = { l: 34, r: 10, t: 10, b: 20 };
@@ -21,8 +29,8 @@ export function lineChart({ series, band = null, lines = [], height = 150, dp = 
   let x0 = Math.min(...xs);
   let x1 = Math.max(...xs);
   if (x0 === x1) {
-    x0 -= 86400000 * 15;
-    x1 += 86400000 * 15;
+    x0 -= pad1;
+    x1 += pad1;
   }
   const ys = [...pts.map((p) => p.y), ...(band ? [band.lo, band.hi].filter((v) => typeof v === 'number') : []), ...lines.map((l) => l.y)];
   let y0 = Math.min(...ys);
@@ -57,7 +65,7 @@ export function lineChart({ series, band = null, lines = [], height = 150, dp = 
     [last, 'end'],
   ]) {
     const tx = el('text', { x: X(iso), y: H - 4, class: 'axis', 'text-anchor': first === last ? 'middle' : anchor });
-    tx.textContent = F.dateShort(iso);
+    tx.textContent = xText(iso);
     svg.append(tx);
   }
   for (const s of series) {
@@ -66,7 +74,7 @@ export function lineChart({ series, band = null, lines = [], height = 150, dp = 
     for (const p of sp) {
       const c = el('circle', { cx: X(p.x), cy: Y(p.y), r: 3.5, class: `dot ${s.cls || ''} ${p.cls || ''}` });
       const tt = el('title');
-      tt.textContent = `${F.date(p.x)}: ${F.num(p.y, dp)}`;
+      tt.textContent = `${tipText(p.x)}: ${F.num(p.y, dp)}`;
       c.append(tt);
       svg.append(c);
     }

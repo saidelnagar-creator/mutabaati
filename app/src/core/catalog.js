@@ -4,6 +4,7 @@ import { GENERICS, PRODUCTS, DRUG_CLASSES } from '../config/catalog/drugs.js';
 import { LAB_TESTS, LAB_PANELS } from '../config/catalog/labs.js';
 import { ALERT_RULES } from '../config/catalog/alerts.js';
 import { CONDITIONS } from '../config/catalog/conditions.js';
+import { ER_DRUGS, ER_FACTORS, ER_FLUIDS, ER_RULES, ER_SPECIALTIES } from '../config/catalog/er.js';
 import { listEntities } from './engine.js';
 
 const cache = new WeakMap();
@@ -84,5 +85,16 @@ export function searchDrugs(state, query, { limit = 40, includeHidden = false } 
 }
 
 // العنصر الافتراضي لكيان تعديل (لتحقق التعديل الجزئي مدموجاً مع الأصل).
-const BUILTIN = { 'drug.generic': GENERICS, 'drug.product': PRODUCTS, 'lab.test': LAB_TESTS, 'lab.panel': LAB_PANELS, rule: ALERT_RULES };
+const BUILTIN = {
+  'drug.generic': GENERICS,
+  'drug.product': PRODUCTS,
+  'lab.test': LAB_TESTS,
+  'lab.panel': LAB_PANELS,
+  rule: ALERT_RULES,
+  'er.factor': ER_FACTORS,
+  'er.drug': ER_DRUGS,
+  'er.fluid': ER_FLUIDS,
+  'er.specialty': ER_SPECIALTIES,
+  'er.rule': ER_RULES,
+};
 export const builtinOf = (kind, id) => (BUILTIN[kind] || []).find((x) => x.id === id) || null;

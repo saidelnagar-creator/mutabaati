@@ -69,10 +69,14 @@ const ICONS = {
   file: 'M6 2h8l6 6v14H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5z',
   phone: 'M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z',
   check: 'M9 16.2l-3.5-3.5L4 14.2l5 5 11-11-1.4-1.4z',
+  pulse: 'M2 12h4l2.5-6 4 12 3-8 2 2H22',
+  star: 'M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6L2.5 9.5l6.6-.8z',
+  share: 'M18 16a3 3 0 0 0-2.3 1.1l-6.9-3.5a3 3 0 0 0 0-1.2l6.9-3.5A3 3 0 1 0 15 7a3 3 0 0 0 .1.6L8.2 11.1a3 3 0 1 0 0 1.8l6.9 3.5a3 3 0 1 0 2.9-2.4z',
+  copy: 'M8 3h10a2 2 0 0 1 2 2v12h-2V5H8zM4 7h10a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z',
 };
 
 export function icon(name, size = 24) {
-  const stroke = name === 'back' || name === 'close';
+  const stroke = name === 'back' || name === 'close' || name === 'pulse';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('width', size);

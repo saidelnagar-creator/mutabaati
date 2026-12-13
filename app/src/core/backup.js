@@ -36,7 +36,8 @@ export function countsOf(state, events) {
     if (!first || e.date < first) first = e.date;
     if (!last || e.date > last) last = e.date;
   }
-  return { events: events.length, entries: active, voided: state.entries.length - active, patients: state.entities.get('patient')?.size || 0, firstDate: first, lastDate: last };
+  const erCases = [...(state.entities.get('er.case')?.values() || [])].filter((c) => !c.archived).length;
+  return { events: events.length, entries: active, voided: state.entries.length - active, patients: state.entities.get('patient')?.size || 0, erCases, firstDate: first, lastDate: last };
 }
 
 export function parseBackup(text) {

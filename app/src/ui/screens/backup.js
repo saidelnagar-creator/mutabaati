@@ -315,12 +315,12 @@ function importPreview(parsed) {
   const plan = planImport(ctx.store.events, parsed);
   openSheet('معاينة الاستيراد', (body, close) => {
     const err = errorBox();
-    const c = (x) => [F.int(x.entries), F.int(x.patients), x.lastDate ? F.date(x.lastDate) : '—'];
+    const c = (x) => [F.int(x.entries), F.int(x.patients), F.int(x.erCases || 0), x.lastDate ? F.date(x.lastDate) : '—'];
     body.append(
       err,
       h('div', { class: 'card' }, kv('تاريخ الملف', F.dateTime(plan.exportedAt)), kv('إصدار هيكل الملف', `${F.int(parsed.originalVersion)}${parsed.migrated.length ? ` ← رُقّي إلى ${F.int(SCHEMA_VERSION)}` : ''}`), kv('سلامة الملف (checksum)', 'سليم', 'pos'), parsed.doc.files ? kv('الصور', F.int(parsed.doc.files.length)) : null),
       table(
-        [{ label: '' }, { label: 'قيود', num: true }, { label: 'مرضى', num: true }, { label: 'آخر قيد', num: true }],
+        [{ label: '' }, { label: 'قيود', num: true }, { label: 'مرضى', num: true }, { label: 'استقبال', num: true }, { label: 'آخر قيد', num: true }],
         [
           ['على هذا الجهاز الآن', ...c(plan.current)],
           ['في الملف', ...c(plan.incoming)],
